@@ -20,25 +20,40 @@ public sealed class FakePad(OutputKind kind) : IVirtualPad
     public int? XInputSlot => Kind == OutputKind.Xbox360 ? 0 : null;
     public List<PadState> Submits { get; } = [];
     public bool Disposed { get; private set; }
+    public bool ThrowOnSubmit { get; set; }
+    public bool ThrowOnDispose { get; set; }
 
     public event Action<float, float>? Rumble;
 
-    public void Submit(PadState state) => Submits.Add(state);
+    public void Submit(PadState state)
+    {
+        if (ThrowOnSubmit)
+            throw new InvalidOperationException("Bus ViGEm hilang.");
+        Submits.Add(state);
+    }
+
     public void RaiseRumble(float large, float small) => Rumble?.Invoke(large, small);
-    public void Dispose() => Disposed = true;
+
+    public void Dispose()
+    {
+        if (ThrowOnDispose)
+            throw new InvalidOperationException("Bus ViGEm hilang.");
+        Disposed = true;
+    }
 }
 
 public sealed class FakePadFactory : IVirtualPadFactory
 {
     public bool IsAvailable { get; set; } = true;
     public bool ThrowOnCreate { get; set; }
+    public bool PadsThrowOnSubmit { get; set; }
     public List<FakePad> Created { get; } = [];
 
     public IVirtualPad Create(OutputKind kind)
     {
         if (ThrowOnCreate)
             throw new InvalidOperationException("Driver menolak membuat stik virtual.");
-        var pad = new FakePad(kind);
+        var pad = new FakePad(kind) { ThrowOnSubmit = PadsThrowOnSubmit };
         Created.Add(pad);
         return pad;
     }

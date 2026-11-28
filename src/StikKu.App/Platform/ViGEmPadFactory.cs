@@ -139,9 +139,11 @@ internal sealed class ViGEmXbox360Pad : IVirtualPad
         {
             _controller.Disconnect();
         }
-        catch (VigemTargetNotPluggedInException)
+        catch (Exception ex)
         {
-            // Sudah tercabut.
+            // Sudah tercabut, atau bus ViGEm hilang: stik tetap dianggap tercabut.
+            if (ex is not VigemTargetNotPluggedInException)
+                Log.Warn($"Mencabut stik virtual gagal: {ex.Message}");
         }
     }
 
@@ -242,9 +244,11 @@ internal sealed class ViGEmDualShock4Pad : IVirtualPad
         {
             _controller.Disconnect();
         }
-        catch (VigemTargetNotPluggedInException)
+        catch (Exception ex)
         {
-            // Sudah tercabut.
+            // Sudah tercabut, atau bus ViGEm hilang: stik tetap dianggap tercabut.
+            if (ex is not VigemTargetNotPluggedInException)
+                Log.Warn($"Mencabut stik virtual gagal: {ex.Message}");
         }
         _feedbackThread.Join(TimeSpan.FromMilliseconds(500));
         _stop.Dispose();

@@ -12,7 +12,7 @@ public static class StatusBanners
         if (s.DoubleInputRisk)
             messages.Add("Game mungkin menerima input dobel dari stik asli dan stik virtual. Sembunyikan stik asli dengan HidHide.");
         if (s.VirtualPadUnavailable)
-            messages.Add("ViGEmBus belum terpasang, jadi Stik X/D tidak bisa dibuat.");
+            messages.Add("Stik X/D virtual tidak bisa dibuat atau terputus. Pastikan ViGEmBus terpasang, lalu tekan Cek lagi.");
         if (foregroundElevated && !selfElevated && profileUsesKeyboardMouse)
             messages.Add("Aplikasi ini berjalan sebagai Administrator. Keyboard/mouse tiruan tidak akan sampai, kecuali StikKu juga dijalankan sebagai Administrator.");
         return messages;

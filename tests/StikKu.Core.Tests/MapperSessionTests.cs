@@ -179,4 +179,66 @@ public class MapperSessionTests
         s.Tick(Press(Source.South), 0.001f);
         Assert.Single(pads.Created[0].Submits, st => st.IsDown(PadButton.A));
     }
+
+    // Stik X-mode tercabut saat lewati otomatis: jangan colokkan stik virtual ke game (berkedip + salah kenali).
+    [Fact]
+    public void PhysicalPadRemoved_UnderPassthrough_DoesNotPlug()
+    {
+        var (s, pads, _) = New();
+        s.SetPhysicalPad(PadKind.XInput);
+        s.SetProfile(DefaultProfiles.Palworld(), 1);
+        s.SetPhysicalPad(null);
+        Assert.Empty(pads.Created);
+        Assert.False(s.Status.VirtualPadUnavailable);
+    }
+
+    // Saat start, profil bisa aktif sebelum stik fisik terbaca: tunggu stiknya dulu.
+    [Fact]
+    public void NoPhysicalPad_PlugsOnlyWhenPadAppears()
+    {
+        var (s, pads, _) = New();
+        s.SetProfile(DefaultProfiles.Palworld(), 1);
+        Assert.Empty(pads.Created);
+        s.SetPhysicalPad(PadKind.DirectInput);
+        Assert.Single(pads.Created);
+    }
+
+    // Stik virtual yang sudah tercolok tetap dipertahankan saat stik fisik putus sebentar.
+    [Fact]
+    public void PhysicalPadRemoved_KeepsExistingPad()
+    {
+        var (s, pads, _) = New();
+        s.SetPhysicalPad(PadKind.DirectInput);
+        s.SetProfile(DefaultProfiles.Palworld(), 1);
+        s.SetPhysicalPad(null);
+        Assert.False(pads.Created[0].Disposed);
+        Assert.Equal(OutputKind.Xbox360, s.Status.PluggedPad);
+    }
+
+    // Bus ViGEm hilang saat main: jangan lempar exception setiap tick, lepaskan stiknya dan tandai.
+    [Fact]
+    public void PadSubmitThrows_DropsPadAndFlagsUnavailable()
+    {
+        var (s, pads, _) = New();
+        pads.PadsThrowOnSubmit = true;
+        s.SetPhysicalPad(PadKind.DirectInput);
+        s.SetProfile(DefaultProfiles.Palworld(), 1);
+        s.Tick(Press(Source.South), 0.001f);
+        s.Tick(Press(Source.South), 0.001f);
+        Assert.Single(pads.Created);
+        Assert.Null(s.PluggedPad);
+        Assert.True(s.Status.VirtualPadUnavailable);
+    }
+
+    [Fact]
+    public void PadDisposeThrows_StillDropsPad()
+    {
+        var (s, pads, _) = New();
+        s.SetPhysicalPad(PadKind.DirectInput);
+        s.SetProfile(DefaultProfiles.Palworld(), 1);
+        pads.Created[0].ThrowOnDispose = true;
+        s.SetEnabled(false);
+        Assert.Null(s.PluggedPad);
+        Assert.Null(s.PadOwnerProcessId);
+    }
 }

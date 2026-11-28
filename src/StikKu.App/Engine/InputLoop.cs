@@ -23,6 +23,7 @@ public sealed class InputLoop : IDisposable
     private readonly MapperSession _session;
     private readonly SdlGamepadSource _source = new();
     private readonly Thread _thread;
+    private readonly ErrorThrottle _errorLog = new(TimeSpan.FromSeconds(10));
     private volatile bool _stop;
     private LoopSnapshot _snapshot = LoopSnapshot.Empty;
 
@@ -113,17 +114,22 @@ public sealed class InputLoop : IDisposable
             }
             catch (Exception ex)
             {
-                // Satu putaran yang gagal tidak boleh meninggalkan tombol tertahan.
-                Log.Error("Kesalahan di loop input", ex);
+                // Satu putaran yang gagal tidak boleh meninggalkan tombol tertahan. Kesalahan yang berulang
+                // setiap putaran ditulis paling sering sekali per 10 detik supaya log tidak membengkak.
+                bool report = _errorLog.ShouldReport(ex.GetType().FullName + ex.Message, clock.Elapsed, out int skipped);
+                if (report)
+                    Log.Error(skipped > 0 ? $"Kesalahan di loop input (berulang {skipped}x sejak laporan terakhir)" : "Kesalahan di loop input", ex);
                 try
                 {
                     _session.ReleaseAll();
                 }
                 catch (Exception inner)
                 {
-                    Log.Error("ReleaseAll gagal", inner);
+                    if (report)
+                        Log.Error("ReleaseAll gagal", inner);
                 }
-                Error?.Invoke(ex.Message);
+                if (report)
+                    Error?.Invoke(ex.Message);
             }
 
             SDL3.SDL_DelayPrecise(TickNanoseconds);

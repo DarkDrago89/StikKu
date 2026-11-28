@@ -104,8 +104,8 @@ public sealed class MapperSession
             _injector.Wheel(frame.WheelV, frame.WheelH);
 
         // Stik virtual yang dipertahankan untuk profil non-pad dikirimi posisi netral.
-        if (_pad is not null)
-            SubmitPad(frame.Pad ?? PadState.Neutral);
+        if (_pad is not null && !SubmitPad(frame.Pad ?? PadState.Neutral))
+            Status = Reconcile();
 
         return frame;
     }
@@ -136,8 +136,11 @@ public sealed class MapperSession
         bool padOutput = _profile.Output is OutputKind.Xbox360 or OutputKind.DualShock4;
         bool passthrough = PassthroughRule.ShouldPassthrough(_profile, _physical);
         bool wantsPad = _enabled && padOutput && !passthrough;
+        // Tanpa stik fisik tidak ada yang perlu dikirim. Mencolok stik virtual baru saat itu hanya membuatnya
+        // berkedip di game (stik X-mode yang tercabut sebentar) dan bisa membuat stik fisik dikira stik virtual.
+        bool mayPlug = _pad is not null || _physical is not null;
 
-        if (wantsPad && _pads.IsAvailable && !_padFailed)
+        if (wantsPad && mayPlug && _pads.IsAvailable && !_padFailed)
         {
             if (_pad is not null && _pad.Kind != _profile.Output)
                 Unplug();
@@ -171,7 +174,7 @@ public sealed class MapperSession
         _pad?.Kind,
         passthrough,
         DoubleInputRisk: _pad is not null && _physical is { } kind && PassthroughRule.IsSameKind(_pad.Kind, kind),
-        VirtualPadUnavailable: wantsPad && _pad is null,
+        VirtualPadUnavailable: wantsPad && _pad is null && (_physical is not null || _padFailed),
         Enabled: _enabled);
 
     private void Plug(OutputKind kind)
@@ -195,20 +198,39 @@ public sealed class MapperSession
     {
         if (_pad is null)
             return;
-        _pad.Rumble -= OnPadRumble;
-        _pad.Dispose();
+        var pad = _pad;
         _pad = null;
         _padOwner = null;
         _padOwnerExited = false;
         _lastSubmitted = null;
+        pad.Rumble -= OnPadRumble;
+        try
+        {
+            pad.Dispose();
+        }
+        catch (Exception)
+        {
+            // Driver sudah tidak bisa diajak bicara; stiknya tetap dianggap tercabut.
+        }
     }
 
-    private void SubmitPad(PadState state)
+    /// <summary>False bila driver menolak laporan: stik dicabut dan ditandai gagal sampai profil berganti.</summary>
+    private bool SubmitPad(PadState state)
     {
         if (_pad is null || _lastSubmitted == state)
-            return;
-        _pad.Submit(state);
-        _lastSubmitted = state;
+            return true;
+        try
+        {
+            _pad.Submit(state);
+            _lastSubmitted = state;
+            return true;
+        }
+        catch (Exception)
+        {
+            Unplug();
+            _padFailed = true;
+            return false;
+        }
     }
 
     private void OnPadRumble(float large, float small) => RumbleRequested?.Invoke(large, small);
