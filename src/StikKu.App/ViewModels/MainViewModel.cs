@@ -41,6 +41,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         PadChoices.Add(AutoPad);
         SelectedPad = AutoPad;
         ViGEmInstalled = DriverStatus.ViGEmBusInstalled;
+        HidHideInstalled = DriverStatus.HidHideInstalled;
+        StartWithWindows = AutoStart.IsEnabled();
+        _loadingStartup = false;
 
         RebuildProfiles();
         controller.ProfilesChanged += RebuildProfiles;
@@ -156,6 +159,61 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial bool ViGEmInstalled { get; set; }
+
+    private static readonly bool SelfElevated = ProcessInfo.IsCurrentProcessElevated();
+    private string _bannerSignature = "";
+    private bool _loadingStartup = true;
+
+    public ObservableCollection<string> Banners { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasBanners { get; set; }
+
+    [ObservableProperty]
+    public partial bool HidHideInstalled { get; set; }
+
+    public string HidHideText => HidHideInstalled ? "✓ terpasang" : "– belum terpasang";
+
+    partial void OnHidHideInstalledChanged(bool value) => OnPropertyChanged(nameof(HidHideText));
+
+    [ObservableProperty]
+    public partial bool StartWithWindows { get; set; }
+
+    partial void OnStartWithWindowsChanged(bool value)
+    {
+        if (!_loadingStartup)
+            _controller.SetStartWithWindows(value);
+    }
+
+    [RelayCommand]
+    private void RecheckDrivers()
+    {
+        ViGEmInstalled = DriverStatus.ViGEmBusInstalled;
+        HidHideInstalled = DriverStatus.HidHideInstalled;
+        _controller.RefreshDrivers();
+    }
+
+    [RelayCommand]
+    private void ShowHidHideGuide() => new HidHideGuideWindow { Owner = Owner }.ShowDialog();
+
+    private void UpdateBanners(SessionStatus status)
+    {
+        var active = _controller.Profiles.FirstOrDefault(p =>
+            string.Equals(p.Name, _controller.ActiveProfileName, StringComparison.OrdinalIgnoreCase));
+        var messages = StatusBanners.Compute(
+            status,
+            _controller.Foreground?.IsElevated ?? false,
+            SelfElevated,
+            active is not null && StatusBanners.UsesKeyboardMouse(active));
+        var signature = string.Join("\n", messages);
+        if (signature == _bannerSignature)
+            return;
+        _bannerSignature = signature;
+        Banners.Clear();
+        foreach (var m in messages)
+            Banners.Add(m);
+        HasBanners = Banners.Count > 0;
+    }
 
     public bool ViGEmMissing => !ViGEmInstalled;
     public string ViGEmText => ViGEmInstalled ? "✓ terpasang" : "✗ belum terpasang";
@@ -356,11 +414,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             : "Tidak ada stik terdeteksi. Colokkan stik (USB/Bluetooth) dan pastikan menyala.";
         SessionText = StatusText.Describe(snapshot.Status);
         UpdatePadChoices(snapshot.Pads);
+        UpdateBanners(snapshot.Status);
 
         if (--_driverCheckCountdown <= 0)
         {
             _driverCheckCountdown = 150; // ±5 detik
             ViGEmInstalled = DriverStatus.ViGEmBusInstalled;
+            HidHideInstalled = DriverStatus.HidHideInstalled;
         }
     }
 

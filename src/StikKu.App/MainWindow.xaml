@@ -42,9 +42,27 @@
                                Visibility="{Binding ViGEmMissing, Converter={StaticResource BoolToVis}}">
                         <Hyperlink Command="{Binding OpenViGEmDownloadCommand}">Unduh ViGEmBus</Hyperlink>
                     </TextBlock>
+                    <Button Content="Cek lagi" Command="{Binding RecheckDriversCommand}" Padding="8,0" Margin="8,0,16,0" />
+                    <TextBlock Text="HidHide:" FontWeight="SemiBold" Margin="0,0,6,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding HidHideText}" VerticalAlignment="Center" />
+                    <Button Content="Panduan HidHide" Command="{Binding ShowHidHideGuideCommand}" Padding="8,0" Margin="8,0,16,0" />
+                    <CheckBox Content="Jalankan saat Windows mulai" IsChecked="{Binding StartWithWindows}" VerticalAlignment="Center" />
                 </WrapPanel>
                 <TextBlock Text="{Binding SessionText}" Margin="0,6,0,0" FontStyle="Italic" />
             </StackPanel>
+        </Border>
+
+        <!-- Peringatan (input dobel, driver, Administrator) -->
+        <Border DockPanel.Dock="Top" Background="#33F5B400" BorderBrush="#99F5B400" BorderThickness="1"
+                CornerRadius="6" Padding="12,8" Margin="0,0,0,8"
+                Visibility="{Binding HasBanners, Converter={StaticResource BoolToVis}}">
+            <ItemsControl ItemsSource="{Binding Banners}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding StringFormat='⚠ {0}'}" TextWrapping="Wrap" Margin="0,2" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </Border>
 
         <Grid Margin="0,8,0,0">

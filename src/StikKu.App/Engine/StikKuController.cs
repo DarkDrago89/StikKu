@@ -159,6 +159,21 @@ public sealed class StikKuController : IDisposable
         Reselect(force: false);
     }
 
+    /// <summary>Cek ulang ViGEmBus (mis. setelah dipasang) lalu terapkan ulang profil aktif.</summary>
+    public void RefreshDrivers()
+    {
+        _loop.Post((_, _) => _pads.Refresh());
+        Reselect(force: true); // dijalankan loop setelah Refresh, sesuai urutan antrean
+    }
+
+    public void SetStartWithWindows(bool enabled)
+    {
+        AutoStart.Set(enabled);
+        _settings = _settings with { StartWithWindows = enabled };
+        _store.SaveSettings(_settings);
+        Log.Info(enabled ? "Jalankan saat Windows mulai: aktif." : "Jalankan saat Windows mulai: mati.");
+    }
+
     public void SetEnabled(bool enabled)
     {
         _settings = _settings with { Enabled = enabled };

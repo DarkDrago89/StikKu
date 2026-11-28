@@ -1,0 +1,24 @@
+<Window x:Class="StikKu.App.Views.HidHideGuideWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Panduan HidHide" Width="520" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="16">
+        <TextBlock FontSize="16" FontWeight="SemiBold" Text="Mencegah input dobel" />
+        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0"
+                   Text="Saat stik virtual aktif dan game juga bisa membaca stik aslimu, game menerima input dua kali. HidHide menyembunyikan stik asli dari game, tapi tetap terlihat oleh StikKu." />
+        <TextBlock TextWrapping="Wrap" Margin="0,12,0,0" LineHeight="22">
+            1. Pasang HidHide dari halaman rilis resmi Nefarius, lalu restart bila diminta.<LineBreak />
+            2. Buka HidHide Configuration Client.<LineBreak />
+            3. Tab Applications: tambahkan StikKu.exe (supaya StikKu tetap bisa membaca stikmu).<LineBreak />
+            4. Tab Devices: centang stik asli (bukan "Xbox 360 Controller" atau "Wireless Controller" milik StikKu).<LineBreak />
+            5. Centang "Enable device hiding".<LineBreak />
+            6. Cabut lalu colok lagi stiknya.
+        </TextBlock>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="DownloadButton" Content="Halaman unduhan HidHide" Click="OnDownload" Padding="10,2" />
+            <Button x:Name="OpenButton" Content="Buka HidHide" Click="OnOpen" Padding="10,2" Margin="8,0,0,0" />
+            <Button Content="Tutup" IsCancel="True" MinWidth="80" Margin="8,0,0,0" />
+        </StackPanel>
+    </StackPanel>
+</Window>
