@@ -18,6 +18,22 @@ public static class StatusBanners
         return messages;
     }
 
+    /// <summary>
+    /// Peringatan untuk file profil yang dilewati saat dimuat dan pemetaan profil aktif yang dibuang
+    /// (biasanya karena file diedit tangan).
+    /// </summary>
+    public static IReadOnlyList<string> ProfileProblems(
+        IReadOnlyList<string> loadErrors, string activeProfileName, IReadOnlyList<string> activeWarnings)
+    {
+        var messages = loadErrors.Select(e => $"File profil dilewati karena tidak bisa dibaca: {e}").ToList();
+        if (activeWarnings.Count > 0)
+        {
+            string more = activeWarnings.Count > 1 ? "; …" : "";
+            messages.Add($"Profil {activeProfileName}: {activeWarnings.Count} pemetaan dilewati ({activeWarnings[0]}{more}). Periksa dengan tombol Ubah.");
+        }
+        return messages;
+    }
+
     /// <summary>True bila profil mengirim keyboard/mouse (keluaran KeyboardMouse atau ada target key/mouse).</summary>
     public static bool UsesKeyboardMouse(Profile p) =>
         p.Output == OutputKind.KeyboardMouse

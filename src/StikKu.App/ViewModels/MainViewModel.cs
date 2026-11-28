@@ -9,6 +9,7 @@ using StikKu.App.Engine;
 using StikKu.App.Platform;
 using StikKu.App.Views;
 using StikKu.Core.Input;
+using StikKu.Core.Mapping;
 using StikKu.Core.Profiles;
 using StikKu.Core.Runtime;
 
@@ -220,6 +221,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UnmappedText = _unmapped is { } j ? $"Stik belum dikenali: {j.Name}" : "";
     }
 
+    private Profile? _warningsProfile;
+    private IReadOnlyList<string> _warnings = [];
+
+    // Dikompilasi ulang hanya saat profil aktif berganti atau diedit (rekaman profil baru).
+    private IReadOnlyList<string> WarningsFor(Profile? profile)
+    {
+        if (profile is null)
+            return [];
+        if (!ReferenceEquals(profile, _warningsProfile))
+        {
+            _warningsProfile = profile;
+            _warnings = CompiledProfile.Compile(profile).Warnings;
+            foreach (var w in _warnings)
+                Log.Warn($"Profil '{profile.Name}': pemetaan dilewati: {w}");
+        }
+        return _warnings;
+    }
+
     private void UpdateBanners(SessionStatus status)
     {
         var active = _controller.Profiles.FirstOrDefault(p =>
@@ -228,7 +247,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             status,
             _controller.Foreground?.IsElevated ?? false,
             SelfElevated,
-            active is not null && StatusBanners.UsesKeyboardMouse(active));
+            active is not null && StatusBanners.UsesKeyboardMouse(active))
+            .Concat(StatusBanners.ProfileProblems(_controller.LoadErrors, active?.Name ?? "", WarningsFor(active)))
+            .ToList();
         var signature = string.Join("\n", messages);
         if (signature == _bannerSignature)
             return;

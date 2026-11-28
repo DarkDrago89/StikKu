@@ -20,6 +20,7 @@ public sealed class StikKuController : IDisposable
     {
         _store = store;
         var load = store.LoadAll();
+        LoadErrors = load.Errors;
         foreach (var error in load.Errors)
             Log.Warn($"Profil dilewati: {error}");
         _profiles = load.Profiles.Select(p =>
@@ -37,6 +38,9 @@ public sealed class StikKuController : IDisposable
     }
 
     public IReadOnlyList<Profile> Profiles => _profiles;
+
+    /// <summary>File profil yang dilewati saat start karena tidak bisa dibaca.</summary>
+    public IReadOnlyList<string> LoadErrors { get; }
     public AppSettings Settings => _settings;
     public string? ActiveProfileName { get; private set; }
     public int? ActiveProcessId { get; private set; }
