@@ -34,7 +34,7 @@
 
         <Grid Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="260" />
                 <ColumnDefinition Width="16" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
@@ -42,7 +42,16 @@
             <!-- Daftar profil -->
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="PROFIL" FontWeight="Bold" Margin="0,0,0,6" />
-                <TextBlock DockPanel.Dock="Bottom" Text="● aktif   ⓒ cadangan" Opacity="0.7" Margin="0,6,0,0" />
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <TextBlock Text="● aktif   ⓒ cadangan (untuk aplikasi tanpa profil)" Opacity="0.7" Margin="0,0,0,6" TextWrapping="Wrap" />
+                    <WrapPanel>
+                        <Button Content="+ Profil" Command="{Binding NewProfileCommand}" Margin="0,0,6,6" />
+                        <Button Content="Ganti nama" Command="{Binding RenameProfileCommand}" Margin="0,0,6,6" />
+                        <Button Content="Duplikat" Command="{Binding DuplicateProfileCommand}" Margin="0,0,6,6" />
+                        <Button Content="Hapus" Command="{Binding DeleteProfileCommand}" Margin="0,0,6,6" />
+                        <Button Content="Jadikan cadangan" Command="{Binding SetFallbackCommand}" Margin="0,0,6,6" />
+                    </WrapPanel>
+                </StackPanel>
                 <ListBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
                          DisplayMemberPath="Display" />
             </DockPanel>
@@ -53,8 +62,16 @@
                     <TextBlock Text="{Binding SelectedProfile.Name}" FontSize="22" FontWeight="SemiBold" />
                     <TextBlock Text="{Binding SelectedProfile.ActiveText}" Opacity="0.8" />
 
-                    <TextBlock Text="Aplikasi" FontWeight="SemiBold" Margin="0,14,0,4" />
-                    <TextBlock Text="{Binding SelectedProfile.AppsText}" TextWrapping="Wrap" />
+                    <TextBlock Text="Aplikasi" FontWeight="SemiBold" Margin="0,14,0,2" />
+                    <TextBlock Text="Profil ini aktif otomatis saat jendela salah satu aplikasi ini aktif."
+                               Opacity="0.7" TextWrapping="Wrap" />
+                    <ListBox ItemsSource="{Binding SelectedProfile.Profile.Apps}" SelectedItem="{Binding SelectedApp}"
+                             MinHeight="56" MaxHeight="120" Margin="0,6,0,0" />
+                    <WrapPanel Margin="0,6,0,0">
+                        <Button Content="Tambah dari aplikasi berjalan…" Command="{Binding AddRunningAppCommand}" Margin="0,0,6,0" />
+                        <Button Content="Cari .exe…" Command="{Binding BrowseExeCommand}" Margin="0,0,6,0" />
+                        <Button Content="Hapus aplikasi" Command="{Binding RemoveAppCommand}" />
+                    </WrapPanel>
 
                     <TextBlock Text="Stik menjadi" FontWeight="SemiBold" Margin="0,14,0,4" />
                     <WrapPanel>

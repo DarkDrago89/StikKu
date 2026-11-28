@@ -73,9 +73,90 @@ public sealed class StikKuController : IDisposable
             _profiles[index] = updated;
         else
             _profiles.Add(updated);
-        _profiles.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+        SortProfiles();
         ProfilesChanged?.Invoke();
         Reselect(force: SameName(ActiveProfileName, updated.Name));
+    }
+
+    public IEnumerable<string> Names => _profiles.Select(p => p.Name);
+
+    /// <summary>Buat profil baru dengan preset sesuai keluarannya. null = berhasil, selain itu pesan kesalahan.</summary>
+    public string? CreateProfile(string name, OutputKind output)
+    {
+        var error = ProfileNames.Validate(name, Names, null);
+        if (error is not null)
+            return error;
+        SaveProfile(DefaultProfiles.NewProfile(name.Trim(), output));
+        return null;
+    }
+
+    public string? RenameProfile(string oldName, string newName)
+    {
+        if (Find(oldName) is not { } profile)
+            return "Profil tidak ditemukan.";
+        if (ProfileEdits.IsBuiltInOff(profile))
+            return "Profil Mati tidak bisa diganti nama.";
+        var error = ProfileNames.Validate(newName, Names, oldName);
+        if (error is not null)
+            return error;
+
+        var renamed = profile with { Name = newName.Trim() };
+        _store.Save(renamed);
+        // Kalau hanya huruf besar/kecil yang berubah, file lama = file baru dan tidak boleh dihapus.
+        if (!string.Equals(ProfileStore.FileNameFor(oldName), ProfileStore.FileNameFor(renamed.Name), StringComparison.OrdinalIgnoreCase))
+            _store.Delete(oldName);
+        _profiles[_profiles.IndexOf(profile)] = renamed;
+        SortProfiles();
+
+        if (SameName(_settings.FallbackProfile, oldName))
+        {
+            _settings = _settings with { FallbackProfile = renamed.Name };
+            _store.SaveSettings(_settings);
+        }
+        bool wasActive = SameName(ActiveProfileName, oldName);
+        if (wasActive)
+            ActiveProfileName = renamed.Name;
+        Log.Info($"Profil '{oldName}' diganti nama menjadi '{renamed.Name}'.");
+        ProfilesChanged?.Invoke();
+        Reselect(force: wasActive);
+        return null;
+    }
+
+    /// <summary>Duplikat tanpa daftar aplikasi, supaya tidak ada dua profil yang mengklaim .exe yang sama.</summary>
+    public string? DuplicateProfile(string name)
+    {
+        if (Find(name) is not { } source)
+            return null;
+        var copy = source with { Name = ProfileNames.UniqueCopyName(source.Name, Names), Apps = [] };
+        SaveProfile(copy);
+        return copy.Name;
+    }
+
+    public string? DeleteProfile(string name)
+    {
+        if (Find(name) is not { } profile)
+            return "Profil tidak ditemukan.";
+        if (ProfileEdits.IsBuiltInOff(profile))
+            return "Profil Mati tidak bisa dihapus.";
+        if (SameName(_settings.FallbackProfile, name))
+            return "Profil cadangan tidak bisa dihapus. Jadikan profil lain sebagai cadangan dulu.";
+
+        _store.Delete(name);
+        _profiles.Remove(profile);
+        Log.Info($"Profil '{name}' dihapus.");
+        ProfilesChanged?.Invoke();
+        Reselect(force: false);
+        return null;
+    }
+
+    /// <summary>Profil yang dipakai untuk aplikasi tanpa profil sendiri.</summary>
+    public void SetFallback(string name)
+    {
+        _settings = _settings with { FallbackProfile = name };
+        _store.SaveSettings(_settings);
+        Log.Info($"Profil cadangan: {name}");
+        ProfilesChanged?.Invoke();
+        Reselect(force: false);
     }
 
     public void SetEnabled(bool enabled)
@@ -113,6 +194,10 @@ public sealed class StikKuController : IDisposable
         Log.Info($"Profil aktif: {profile.Name}{(Foreground?.ExeName is { } exe ? $" ({exe})" : "")}");
         ActiveProfileChanged?.Invoke();
     }
+
+    private Profile? Find(string name) => _profiles.FirstOrDefault(p => SameName(p.Name, name));
+
+    private void SortProfiles() => _profiles.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
 
     private static bool SameName(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }

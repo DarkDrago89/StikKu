@@ -1,11 +1,13 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using StikKu.App.Engine;
 using StikKu.App.Platform;
+using StikKu.App.Views;
 using StikKu.Core.Input;
 using StikKu.Core.Profiles;
 using StikKu.Core.Runtime;
@@ -23,6 +25,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _syncing;
     private int _driverCheckCountdown;
     private string _padSignature = "";
+    private string? _selectAfterRebuild;
 
     public MainViewModel(StikKuController controller)
     {
@@ -45,7 +48,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<PadChoice> PadChoices { get; } = [];
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RenameProfileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DuplicateProfileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteProfileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SetFallbackCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddRunningAppCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BrowseExeCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveAppCommand))]
     public partial ProfileItemViewModel? SelectedProfile { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RemoveAppCommand))]
+    public partial string? SelectedApp { get; set; }
 
     [ObservableProperty]
     public partial OutputKind SelectedOutput { get; set; }
@@ -87,6 +101,110 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void OpenViGEmDownload() =>
         Process.Start(new ProcessStartInfo(ViGEmReleasesUrl) { UseShellExecute = true });
 
+    // ---------- Kelola profil ----------
+
+    private static Window? Owner => Application.Current.MainWindow;
+
+    [RelayCommand]
+    private void NewProfile()
+    {
+        var answer = ProfileNameWindow.Ask(Owner, "Profil baru", "", askOutput: true,
+            name => ProfileNames.Validate(name, _controller.Names, null));
+        if (answer is not { } a)
+            return;
+        _selectAfterRebuild = a.Name;
+        ShowError(_controller.CreateProfile(a.Name, a.Output));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRename))]
+    private void RenameProfile()
+    {
+        var oldName = SelectedProfile!.Name;
+        var answer = ProfileNameWindow.Ask(Owner, "Ganti nama profil", oldName, askOutput: false,
+            name => ProfileNames.Validate(name, _controller.Names, oldName));
+        if (answer is not { } a)
+            return;
+        _selectAfterRebuild = a.Name;
+        ShowError(_controller.RenameProfile(oldName, a.Name));
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void DuplicateProfile()
+    {
+        var name = SelectedProfile!.Name;
+        _selectAfterRebuild = ProfileNames.UniqueCopyName(name, _controller.Names);
+        _controller.DuplicateProfile(name);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanDelete))]
+    private void DeleteProfile()
+    {
+        var name = SelectedProfile!.Name;
+        var confirm = MessageBox.Show(Owner!, $"Hapus profil \"{name}\"?", "StikKu",
+            MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (confirm == MessageBoxResult.Yes)
+            ShowError(_controller.DeleteProfile(name));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSetFallback))]
+    private void SetFallback()
+    {
+        _selectAfterRebuild = SelectedProfile!.Name;
+        _controller.SetFallback(SelectedProfile.Name);
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void AddRunningApp()
+    {
+        if (ProcessPickerWindow.Pick(Owner) is { } exe)
+            AddApp(exe);
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void BrowseExe()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Pilih file .exe game atau aplikasi",
+            Filter = "Program (*.exe)|*.exe",
+        };
+        if (dialog.ShowDialog(Owner) == true)
+            AddApp(Path.GetFileName(dialog.FileName));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRemoveApp))]
+    private void RemoveApp()
+    {
+        var profile = SelectedProfile!.Profile;
+        var app = SelectedApp;
+        _selectAfterRebuild = profile.Name;
+        _controller.SaveProfile(profile with
+        {
+            Apps = profile.Apps.Where(a => !string.Equals(a, app, StringComparison.OrdinalIgnoreCase)).ToList(),
+        });
+    }
+
+    private void AddApp(string exe)
+    {
+        var profile = SelectedProfile!.Profile;
+        if (profile.Apps.Any(a => string.Equals(a, exe, StringComparison.OrdinalIgnoreCase)))
+            return;
+        _selectAfterRebuild = profile.Name;
+        _controller.SaveProfile(profile with { Apps = [.. profile.Apps, exe] });
+    }
+
+    private bool HasSelection() => SelectedProfile is not null;
+    private bool CanRename() => SelectedProfile is { } p && !ProfileEdits.IsBuiltInOff(p.Profile);
+    private bool CanDelete() => SelectedProfile is { } p && !ProfileEdits.IsBuiltInOff(p.Profile) && !p.IsFallback;
+    private bool CanSetFallback() => SelectedProfile is { IsFallback: false };
+    private bool CanRemoveApp() => SelectedProfile is not null && SelectedApp is not null;
+
+    private static void ShowError(string? error)
+    {
+        if (error is not null)
+            MessageBox.Show(error, "StikKu", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
     partial void OnViGEmInstalledChanged(bool value)
     {
         OnPropertyChanged(nameof(ViGEmMissing));
@@ -124,7 +242,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void RebuildProfiles()
     {
-        var selectedName = SelectedProfile?.Name ?? _controller.ActiveProfileName;
+        var selectedName = _selectAfterRebuild ?? SelectedProfile?.Name ?? _controller.ActiveProfileName;
+        _selectAfterRebuild = null;
         Profiles.Clear();
         foreach (var p in _controller.Profiles)
             Profiles.Add(new ProfileItemViewModel(p));

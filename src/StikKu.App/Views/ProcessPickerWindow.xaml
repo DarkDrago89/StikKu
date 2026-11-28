@@ -1,0 +1,15 @@
+<Window x:Class="StikKu.App.Views.ProcessPickerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pilih aplikasi yang sedang berjalan" Width="560" Height="440"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <DockPanel Margin="16">
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
+                   Text="Buka game atau aplikasinya dulu, lalu pilih dari daftar ini (nama .exe — judul jendela)." />
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Pilih" IsDefault="True" MinWidth="80" Click="OnPick" />
+            <Button Content="Batal" IsCancel="True" MinWidth="80" Margin="8,0,0,0" />
+        </StackPanel>
+        <ListBox x:Name="AppList" DisplayMemberPath="Display" MouseDoubleClick="OnPick" />
+    </DockPanel>
+</Window>

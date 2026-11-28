@@ -33,6 +33,13 @@ public class ProfileEditsTests
     public void BuiltInOff_OutputLocked() => Assert.False(ProfileEdits.CanChangeOutput(DefaultProfiles.Off()));
 
     [Fact]
+    public void IsBuiltInOff_OnlyMati()
+    {
+        Assert.True(ProfileEdits.IsBuiltInOff(DefaultProfiles.Off()));
+        Assert.False(ProfileEdits.IsBuiltInOff(DefaultProfiles.Desktop()));
+    }
+
+    [Fact]
     public void GameProfile_OutputChangeable() => Assert.True(ProfileEdits.CanChangeOutput(DefaultProfiles.Palworld()));
 
     // Profil "Mati" yang terlanjur diubah (build lama / diedit tangan) dikembalikan saat dimuat.

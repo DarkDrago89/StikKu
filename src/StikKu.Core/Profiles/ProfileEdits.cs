@@ -7,8 +7,11 @@ public static class ProfileEdits
     /// Profil bawaan "Mati" dipakai untuk semua aplikasi tanpa profil, jadi keluarannya tidak boleh
     /// diubah dari editor; mengubahnya akan memengaruhi setiap aplikasi tanpa disadari.
     /// </summary>
-    public static bool CanChangeOutput(Profile p) =>
-        !string.Equals(p.Name, DefaultProfiles.OffName, StringComparison.OrdinalIgnoreCase);
+    public static bool CanChangeOutput(Profile p) => !IsBuiltInOff(p);
+
+    /// <summary>Profil bawaan "Mati": jaring pengaman yang tidak bisa diubah keluarannya, diganti nama, atau dihapus.</summary>
+    public static bool IsBuiltInOff(Profile p) =>
+        string.Equals(p.Name, DefaultProfiles.OffName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Profil "Mati" yang keluarannya bukan Off dikembalikan ke Off; profil lain tidak diubah.</summary>
     public static Profile Normalize(Profile p) =>
