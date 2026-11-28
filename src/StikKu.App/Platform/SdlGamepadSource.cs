@@ -91,9 +91,11 @@ public sealed unsafe class SdlGamepadSource : IDisposable
     /// Stik virtual StikKu baru saja dicolokkan: perangkat yang cocok dan muncul dalam 3 detik
     /// ditandai milik sendiri dan tidak pernah dibaca sebagai input.
     /// </summary>
+    /// <param name="xinputSlot">Hanya dicatat di log; SDL tidak memakai nomor slot XInput.</param>
     public void ExpectOwnVirtual(OutputKind kind, int? xinputSlot)
     {
-        _expectOwn = new Expectation(kind, xinputSlot, Environment.TickCount64 + OwnVirtualWindowMs);
+        Log.Info($"Menunggu stik virtual StikKu ({kind}, slot XInput {xinputSlot?.ToString() ?? "belum diketahui"}).");
+        _expectOwn = new Expectation(kind, Environment.TickCount64 + OwnVirtualWindowMs);
 
         // Perangkatnya bisa saja sudah muncul sebelum ekspektasi ini dicatat.
         var recent = Environment.TickCount64 - OwnVirtualWindowMs;
@@ -160,10 +162,11 @@ public sealed unsafe class SdlGamepadSource : IDisposable
         if (_expectOwn is not { } exp || Environment.TickCount64 > exp.Deadline)
             return false;
 
+        // Dikenali dari VID/PID + jendela waktu. Player index SDL TIDAK sama dengan slot XInput
+        // (SDL menomori stik sendiri), jadi slot tidak dipakai untuk mencocokkan.
         bool match = exp.Kind switch
         {
-            OutputKind.Xbox360 => d.Info.VendorId == 0x045E && d.Info.ProductId == 0x028E
-                && (exp.Slot is null || SDL_GetGamepadPlayerIndex(d.Handle) == exp.Slot),
+            OutputKind.Xbox360 => d.Info.VendorId == 0x045E && d.Info.ProductId == 0x028E,
             OutputKind.DualShock4 => d.Info.VendorId == 0x054C && d.Info.ProductId == 0x05C4,
             _ => false,
         };
@@ -242,5 +245,5 @@ public sealed unsafe class SdlGamepadSource : IDisposable
         public bool IsOwnVirtual { get; set; }
     }
 
-    private readonly record struct Expectation(OutputKind Kind, int? Slot, long Deadline);
+    private readonly record struct Expectation(OutputKind Kind, long Deadline);
 }
