@@ -119,6 +119,17 @@ internal static class NativeMethods
     [DllImport("xinput1_4.dll")]
     internal static extern uint XInputGetState(uint dwUserIndex, out XINPUT_STATE pState);
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct XINPUT_VIBRATION
+    {
+        public ushort wLeftMotorSpeed;
+        public ushort wRightMotorSpeed;
+    }
+
+    /// <summary>Meminta getaran seperti yang dilakukan game (dipakai self-test).</summary>
+    [DllImport("xinput1_4.dll")]
+    internal static extern uint XInputSetState(uint dwUserIndex, ref XINPUT_VIBRATION pVibration);
+
     // ---------- Jendela aktif ----------
     internal const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
     internal const uint WINEVENT_OUTOFCONTEXT = 0x0000;

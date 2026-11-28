@@ -127,7 +127,40 @@ public static class SelfTest
             return Result.Ok();
         });
 
+        report.Check("x360-rumble", () =>
+        {
+            if (session?.PluggedPad is not { XInputSlot: { } slot })
+                return Result.Skip("butuh x360-end-to-end");
+            (float Large, float Small)? got = null;
+            session.RumbleRequested += (large, small) => got = (large, small);
+            // Seperti game: minta getaran lewat XInput ke stik virtual.
+            var vibration = new XINPUT_VIBRATION { wLeftMotorSpeed = 65535, wRightMotorSpeed = 32768 };
+            XInputSetState((uint)slot, ref vibration);
+            PumpUntil(source, () => got is { Large: > 0.9f, Small: > 0.4f and < 0.6f });
+            var stop = new XINPUT_VIBRATION();
+            XInputSetState((uint)slot, ref stop);
+            return got is { Large: > 0.9f, Small: > 0.4f and < 0.6f } g
+                ? Result.Ok($"getaran diterima ({g.Large:0.00}, {g.Small:0.00})")
+                : Result.Fail(got is { } x ? $"nilai getaran salah ({x.Large:0.00}, {x.Small:0.00})" : "permintaan getaran tidak sampai");
+        });
+
         session?.Shutdown();
+
+        report.Check("ds4-own-virtual-ignored", () =>
+        {
+            if (!sdlReady)
+                return Result.Skip("SDL tidak siap");
+            if (!factory.IsAvailable)
+                return Result.Skip("ViGEmBus belum terpasang");
+            var ds4Before = source.Pads.Where(IsDs4Id).Select(p => p.InstanceId).ToHashSet();
+            using var ds4 = factory.Create(OutputKind.DualShock4);
+            source.ExpectOwnVirtual(OutputKind.DualShock4, null);
+            PumpUntil(source, () => false, timeoutMs: 1500);
+            return source.Pads.Any(p => IsDs4Id(p) && !ds4Before.Contains(p.InstanceId))
+                ? Result.Fail("stik D virtual StikKu masuk ke daftar stik fisik")
+                : Result.Ok();
+        });
+
         if (testJoystick != 0)
             DetachTestPad(testJoystick);
 
@@ -136,6 +169,7 @@ public static class SelfTest
     }
 
     private static bool IsXbox360Id(PadInfo p) => p.VendorId == 0x045E && p.ProductId == 0x028E;
+    private static bool IsDs4Id(PadInfo p) => p.VendorId == 0x054C && p.ProductId == 0x05C4;
 
     /// <summary>Pump SDL berulang sampai kondisi terpenuhi atau waktu habis.</summary>
     private static bool PumpUntil(SdlGamepadSource source, Func<bool> condition, int timeoutMs = 1500)

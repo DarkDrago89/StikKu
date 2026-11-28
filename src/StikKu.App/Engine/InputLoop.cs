@@ -19,6 +19,7 @@ public sealed class InputLoop : IDisposable
     private const double OwnerCheckInterval = 1.0;
 
     private readonly ConcurrentQueue<Action<MapperSession, SdlGamepadSource>> _commands = new();
+    private readonly ConcurrentQueue<(float Large, float Small)> _rumbles = new();
     private readonly MapperSession _session;
     private readonly SdlGamepadSource _source = new();
     private readonly Thread _thread;
@@ -28,6 +29,8 @@ public sealed class InputLoop : IDisposable
     public InputLoop(IVirtualPadFactory pads, IInputInjector injector)
     {
         _session = new MapperSession(pads, injector);
+        // Getaran bisa datang dari thread ViGEm; diantre dan diteruskan ke stik fisik di thread input.
+        _session.RumbleRequested += (large, small) => _rumbles.Enqueue((large, small));
         _thread = new Thread(Run)
         {
             IsBackground = true,
@@ -73,6 +76,8 @@ public sealed class InputLoop : IDisposable
                     command(_session, _source);
 
                 _source.Pump();
+                while (_rumbles.TryDequeue(out var rumble))
+                    _source.Rumble(rumble.Large, rumble.Small);
                 var kind = _source.ActivePad?.Kind;
                 if (kind != lastKind)
                 {

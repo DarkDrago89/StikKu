@@ -162,19 +162,56 @@ internal sealed class ViGEmDualShock4Pad : IVirtualPad
     ];
 
     private readonly IDualShock4Controller _controller;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Thread _feedbackThread;
 
     public ViGEmDualShock4Pad(IDualShock4Controller controller)
     {
         _controller = controller;
         _controller.AutoSubmitReport = false;
         _controller.Connect();
+        // Event FeedbackReceived DS4 sudah obsolete; laporan keluaran mentah dibaca di thread sendiri.
+        _feedbackThread = new Thread(ReadFeedback) { IsBackground = true, Name = "StikKu DS4 feedback" };
+        _feedbackThread.Start();
     }
 
     public OutputKind Kind => OutputKind.DualShock4;
     public int? XInputSlot => null;
 
-    // Getaran DS4 ditambahkan di Task 14 (lewat AwaitRawOutputReport, karena event FeedbackReceived DS4 sudah obsolete).
-    public event Action<float, float>? Rumble { add { } remove { } }
+    public event Action<float, float>? Rumble;
+
+    private void ReadFeedback()
+    {
+        byte lastLarge = 0, lastSmall = 0;
+        while (!_stop.IsCancellationRequested)
+        {
+            byte[] report;
+            try
+            {
+                report = _controller.AwaitRawOutputReport(250, out bool timedOut).ToArray();
+                if (timedOut)
+                    continue;
+            }
+            catch (Exception ex)
+            {
+                if (!_stop.IsCancellationRequested)
+                    Log.Warn($"Getaran stik D berhenti: {ex.Message}");
+                return;
+            }
+
+            // Laporan keluaran DS4 (report 0x05): [4] motor kecil, [5] motor besar.
+            // Bila byte report ID tidak ikut, semua indeks bergeser satu.
+            int offset = report.Length > 0 && report[0] == 0x05 ? 0 : -1;
+            if (report.Length < 6 + offset)
+                continue;
+            byte small = report[4 + offset], large = report[5 + offset];
+            if (large == lastLarge && small == lastSmall)
+                continue;
+            lastLarge = large;
+            lastSmall = small;
+            Rumble?.Invoke(large / 255f, small / 255f);
+        }
+    }
 
     public void Submit(PadState state)
     {
@@ -200,6 +237,7 @@ internal sealed class ViGEmDualShock4Pad : IVirtualPad
 
     public void Dispose()
     {
+        _stop.Cancel();
         try
         {
             _controller.Disconnect();
@@ -208,6 +246,8 @@ internal sealed class ViGEmDualShock4Pad : IVirtualPad
         {
             // Sudah tercabut.
         }
+        _feedbackThread.Join(TimeSpan.FromMilliseconds(500));
+        _stop.Dispose();
     }
 
     private static DualShock4DPadDirection ToViGEm(Ds4DPad d) => d switch
