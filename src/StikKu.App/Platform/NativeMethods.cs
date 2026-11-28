@@ -87,6 +87,12 @@ internal static class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool GetCursorPos(out POINT point);
 
+    /// <summary>Virtual-key → scancode; dengan _EX, byte atas 0xE0 menandai tombol extended.</summary>
+    internal const uint MAPVK_VK_TO_VSC_EX = 4;
+
+    [DllImport("user32.dll")]
+    internal static extern uint MapVirtualKey(uint uCode, uint uMapType);
+
     // ---------- XInput (dipakai self-test untuk membaca stik virtual) ----------
     internal const ushort XINPUT_GAMEPAD_A = 0x1000;
 

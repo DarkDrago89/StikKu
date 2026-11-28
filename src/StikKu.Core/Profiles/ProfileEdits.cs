@@ -13,6 +13,15 @@ public static class ProfileEdits
     public static bool IsBuiltInOff(Profile p) =>
         string.Equals(p.Name, DefaultProfiles.OffName, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Satu target per sumber: binding lama untuk sumber itu diganti; null = hapus.</summary>
+    public static Profile SetBinding(Profile p, Input.Source source, BindingTarget? target)
+    {
+        var bindings = p.Bindings.Where(b => b.From != source).ToList();
+        if (target is not null)
+            bindings.Add(new Binding(source, target));
+        return p with { Bindings = bindings };
+    }
+
     /// <summary>Profil "Mati" yang keluarannya bukan Off dikembalikan ke Off; profil lain tidak diubah.</summary>
     public static Profile Normalize(Profile p) =>
         !CanChangeOutput(p) && p.Output != OutputKind.Off ? p with { Output = OutputKind.Off } : p;

@@ -26,10 +26,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private int _driverCheckCountdown;
     private string _padSignature = "";
     private string? _selectAfterRebuild;
+    private readonly DispatcherTimer _stickSaveTimer;
+    private string? _stickOwner;
 
     public MainViewModel(StikKuController controller)
     {
         _controller = controller;
+
+        // Slider disimpan 300 ms setelah berhenti digeser, bukan di setiap pergeseran.
+        // Dibuat paling awal karena RebuildProfiles di bawah sudah memakainya.
+        _stickSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        _stickSaveTimer.Tick += (_, _) => SaveSticksNow();
+
         PadChoices.Add(AutoPad);
         SelectedPad = AutoPad;
         ViGEmInstalled = DriverStatus.ViGEmBusInstalled;
@@ -41,6 +49,76 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(33) };
         _timer.Tick += (_, _) => Refresh();
         _timer.Start();
+    }
+
+    public ObservableCollection<BindingRow> BindingRows { get; } = [];
+
+    [ObservableProperty]
+    public partial StickSettingsViewModel? LeftStick { get; set; }
+
+    [ObservableProperty]
+    public partial StickSettingsViewModel? RightStick { get; set; }
+
+    /// <summary>Tabel pemetaan dan analog hanya untuk profil yang boleh diubah dan tidak Mati.</summary>
+    public bool ShowMapping => CanEditOutput && SelectedOutput != OutputKind.Off;
+
+    partial void OnSelectedOutputChanged(OutputKind oldValue, OutputKind newValue) => OnPropertyChanged(nameof(ShowMapping));
+
+    [RelayCommand]
+    private void EditBinding(BindingRow row)
+    {
+        if (SelectedProfile is not { } item || !ProfileEdits.CanChangeOutput(item.Profile))
+            return;
+        var profile = item.Profile;
+        var current = profile.Bindings.FirstOrDefault(b => b.From == row.Source)?.To;
+        var (ok, target) = TargetEditorWindow.Edit(Owner, row.Source, profile.Output, current);
+        if (!ok)
+            return;
+        _selectAfterRebuild = profile.Name;
+        _controller.SaveProfile(ProfileEdits.SetBinding(profile, row.Source, target));
+    }
+
+    private void RebuildEditor(Profile? profile)
+    {
+        BindingRows.Clear();
+        if (profile is not null)
+        {
+            foreach (var source in Enum.GetValues<Source>())
+            {
+                var target = profile.Bindings.FirstOrDefault(b => b.From == source)?.To;
+                BindingRows.Add(new BindingRow(source, BindingText.SourceLabel(source), BindingText.Describe(target)));
+            }
+        }
+
+        // Jangan ganti slider kalau nilainya sama (mis. setelah simpan): slider yang sedang digeser tidak terputus.
+        var sticks = profile?.Sticks ?? StickPair.Default;
+        if (LeftStick is null || LeftStick.ToSettings() != sticks.Left)
+            LeftStick = new StickSettingsViewModel("Analog kiri", sticks.Left, OnStickChanged);
+        if (RightStick is null || RightStick.ToSettings() != sticks.Right)
+            RightStick = new StickSettingsViewModel("Analog kanan", sticks.Right, OnStickChanged);
+    }
+
+    private void OnStickChanged()
+    {
+        _stickOwner = SelectedProfile?.Name;
+        _stickSaveTimer.Stop();
+        _stickSaveTimer.Start();
+    }
+
+    private void SaveSticksNow()
+    {
+        _stickSaveTimer.Stop();
+        if (_stickOwner is null || LeftStick is null || RightStick is null)
+            return;
+        var profile = _controller.Profiles.FirstOrDefault(p => string.Equals(p.Name, _stickOwner, StringComparison.OrdinalIgnoreCase));
+        _stickOwner = null;
+        if (profile is null || !ProfileEdits.CanChangeOutput(profile))
+            return;
+        var sticks = new StickPair(LeftStick.ToSettings(), RightStick.ToSettings());
+        if (sticks == profile.Sticks)
+            return;
+        _selectAfterRebuild = profile.Name;
+        _controller.SaveProfile(profile with { Sticks = sticks });
     }
 
     public TesterViewModel Tester { get; } = new();
@@ -92,6 +170,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        if (_stickSaveTimer.IsEnabled)
+            SaveSticksNow();
         _timer.Stop();
         _controller.ProfilesChanged -= RebuildProfiles;
         _controller.ActiveProfileChanged -= RefreshMarkers;
@@ -214,6 +294,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedProfileChanged(ProfileItemViewModel? value)
     {
+        // Perubahan slider yang belum tersimpan untuk profil sebelumnya disimpan dulu.
+        if (_stickSaveTimer.IsEnabled && _stickOwner is not null && !string.Equals(_stickOwner, value?.Name, StringComparison.OrdinalIgnoreCase))
+            SaveSticksNow();
+        RebuildEditor(value?.Profile);
         _syncing = true;
         SelectedOutput = value?.Profile.Output ?? OutputKind.Off;
         _syncing = false;
@@ -221,6 +305,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanEditOutput));
         OnPropertyChanged(nameof(CanPickVirtualPad));
         OnPropertyChanged(nameof(OutputLocked));
+        OnPropertyChanged(nameof(ShowMapping));
     }
 
     partial void OnSelectedOutputChanged(OutputKind value)

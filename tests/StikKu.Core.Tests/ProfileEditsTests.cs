@@ -33,6 +33,24 @@ public class ProfileEditsTests
     public void BuiltInOff_OutputLocked() => Assert.False(ProfileEdits.CanChangeOutput(DefaultProfiles.Off()));
 
     [Fact]
+    public void SetBinding_ReplacesExisting()
+    {
+        var p = ProfileEdits.SetBinding(DefaultProfiles.Palworld(), Source.South, new KeyTarget("E"));
+        Assert.Contains(new Binding(Source.South, new KeyTarget("E")), p.Bindings);
+        Assert.DoesNotContain(new Binding(Source.South, new PadButtonTarget(PadButton.A)), p.Bindings);
+        Assert.Equal(19, p.Bindings.Count);
+    }
+
+    [Fact]
+    public void SetBinding_NullRemoves() =>
+        Assert.Equal(18, ProfileEdits.SetBinding(DefaultProfiles.Palworld(), Source.Guide, null).Bindings.Count);
+
+    [Fact]
+    public void SetBinding_AddsForUnboundSource() =>
+        Assert.Contains(new Binding(Source.Misc1, new KeyTarget("F12")),
+            ProfileEdits.SetBinding(DefaultProfiles.Palworld(), Source.Misc1, new KeyTarget("F12")).Bindings);
+
+    [Fact]
     public void IsBuiltInOff_OnlyMati()
     {
         Assert.True(ProfileEdits.IsBuiltInOff(DefaultProfiles.Off()));
