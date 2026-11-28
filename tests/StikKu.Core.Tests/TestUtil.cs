@@ -9,4 +9,8 @@ public static class TestUtil
         Assert.InRange(actual.X, expected.X - tol, expected.X + tol);
         Assert.InRange(actual.Y, expected.Y - tol, expected.Y + tol);
     }
+
+    /// <summary>Key dari namanya; melempar exception kalau namanya salah ketik.</summary>
+    public static Key K(string name) =>
+        KeyNames.TryParse(name, out var k) ? k : throw new ArgumentException($"Key tidak dikenal: {name}", nameof(name));
 }
