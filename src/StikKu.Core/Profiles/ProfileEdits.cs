@@ -4,6 +4,17 @@ namespace StikKu.Core.Profiles;
 public static class ProfileEdits
 {
     /// <summary>
+    /// Profil bawaan "Mati" dipakai untuk semua aplikasi tanpa profil, jadi keluarannya tidak boleh
+    /// diubah dari editor; mengubahnya akan memengaruhi setiap aplikasi tanpa disadari.
+    /// </summary>
+    public static bool CanChangeOutput(Profile p) =>
+        !string.Equals(p.Name, DefaultProfiles.OffName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Profil "Mati" yang keluarannya bukan Off dikembalikan ke Off; profil lain tidak diubah.</summary>
+    public static Profile Normalize(Profile p) =>
+        !CanChangeOutput(p) && p.Output != OutputKind.Off ? p with { Output = OutputKind.Off } : p;
+
+    /// <summary>
     /// Ganti keluaran profil. Pemetaan ikut disesuaikan bila tidak lagi berlaku:
     /// ke Stik X/D tanpa target pad → identity; ke Keyboard + Mouse dengan target pad
     /// (atau tanpa pemetaan) → preset gaya game. Selain itu pemetaan dipertahankan.

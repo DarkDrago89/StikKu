@@ -68,6 +68,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool ViGEmMissing => !ViGEmInstalled;
     public string ViGEmText => ViGEmInstalled ? "✓ terpasang" : "✗ belum terpasang";
 
+    /// <summary>False untuk profil bawaan "Mati": keluarannya dikunci.</summary>
+    public bool CanEditOutput => SelectedProfile is { } p && ProfileEdits.CanChangeOutput(p.Profile);
+
+    /// <summary>Stik X/D butuh profil yang boleh diubah dan driver ViGEmBus.</summary>
+    public bool CanPickVirtualPad => CanEditOutput && ViGEmInstalled;
+
+    public bool OutputLocked => SelectedProfile is not null && !CanEditOutput;
+
     public void Dispose()
     {
         _timer.Stop();
@@ -83,6 +91,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(ViGEmMissing));
         OnPropertyChanged(nameof(ViGEmText));
+        OnPropertyChanged(nameof(CanPickVirtualPad));
     }
 
     partial void OnSelectedProfileChanged(ProfileItemViewModel? value)
@@ -91,11 +100,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SelectedOutput = value?.Profile.Output ?? OutputKind.Off;
         _syncing = false;
         Tester.SetPreviewProfile(value?.Profile);
+        OnPropertyChanged(nameof(CanEditOutput));
+        OnPropertyChanged(nameof(CanPickVirtualPad));
+        OnPropertyChanged(nameof(OutputLocked));
     }
 
     partial void OnSelectedOutputChanged(OutputKind value)
     {
         if (_syncing || SelectedProfile is not { } item || item.Profile.Output == value)
+            return;
+        if (!ProfileEdits.CanChangeOutput(item.Profile))
             return;
         var updated = ProfileEdits.ChangeOutput(item.Profile, value);
         // Disimpan setelah binding RadioButton selesai, supaya daftar profil tidak dibangun ulang di tengah klik.
@@ -133,7 +147,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         var snapshot = _controller.Snapshot;
         Tester.Update(snapshot.Input, (float)_timer.Interval.TotalSeconds);
-        PadText = snapshot.ActivePad is { } pad ? $"{pad.Name} · mode {ModeLetter(pad.Kind)}" : "Tidak ada stik";
+        PadText = snapshot.ActivePad is { } pad
+            ? $"{pad.Name} · mode {ModeLetter(pad.Kind)}"
+            : "Tidak ada stik terdeteksi. Colokkan stik (USB/Bluetooth) dan pastikan menyala.";
         SessionText = StatusText.Describe(snapshot.Status);
         UpdatePadChoices(snapshot.Pads);
 

@@ -28,6 +28,25 @@ public class ProfileEditsTests
         Assert.Equal(p.Bindings, ProfileEdits.ChangeOutput(p, OutputKind.Off).Bindings);
     }
 
+    // Profil bawaan "Mati" adalah cadangan untuk semua aplikasi tanpa profil: keluarannya dikunci.
+    [Fact]
+    public void BuiltInOff_OutputLocked() => Assert.False(ProfileEdits.CanChangeOutput(DefaultProfiles.Off()));
+
+    [Fact]
+    public void GameProfile_OutputChangeable() => Assert.True(ProfileEdits.CanChangeOutput(DefaultProfiles.Palworld()));
+
+    // Profil "Mati" yang terlanjur diubah (build lama / diedit tangan) dikembalikan saat dimuat.
+    [Fact]
+    public void Normalize_BuiltInOffWithOutput_ResetsToOff() =>
+        Assert.Equal(OutputKind.Off, ProfileEdits.Normalize(DefaultProfiles.Off() with { Output = OutputKind.Xbox360 }).Output);
+
+    [Fact]
+    public void Normalize_OtherProfile_Unchanged()
+    {
+        var p = DefaultProfiles.Desktop();
+        Assert.Same(p, ProfileEdits.Normalize(p));
+    }
+
     [Fact]
     public void EmptyToKeyboard_UsesGamePreset() =>
         Assert.Equal(DefaultProfiles.GamePresetBindings(),

@@ -58,15 +58,18 @@
 
                     <TextBlock Text="Stik menjadi" FontWeight="SemiBold" Margin="0,14,0,4" />
                     <WrapPanel>
-                        <RadioButton Content="Stik X" Margin="0,0,16,0" IsEnabled="{Binding ViGEmInstalled}"
+                        <RadioButton Content="Stik X" Margin="0,0,16,0" IsEnabled="{Binding CanPickVirtualPad}"
                                      IsChecked="{Binding SelectedOutput, Converter={StaticResource EnumMatch}, ConverterParameter={x:Static core:OutputKind.Xbox360}}" />
-                        <RadioButton Content="Stik D" Margin="0,0,16,0" IsEnabled="{Binding ViGEmInstalled}"
+                        <RadioButton Content="Stik D" Margin="0,0,16,0" IsEnabled="{Binding CanPickVirtualPad}"
                                      IsChecked="{Binding SelectedOutput, Converter={StaticResource EnumMatch}, ConverterParameter={x:Static core:OutputKind.DualShock4}}" />
-                        <RadioButton Content="Keyboard + Mouse" Margin="0,0,16,0"
+                        <RadioButton Content="Keyboard + Mouse" Margin="0,0,16,0" IsEnabled="{Binding CanEditOutput}"
                                      IsChecked="{Binding SelectedOutput, Converter={StaticResource EnumMatch}, ConverterParameter={x:Static core:OutputKind.KeyboardMouse}}" />
-                        <RadioButton Content="Mati"
+                        <RadioButton Content="Mati" IsEnabled="{Binding CanEditOutput}"
                                      IsChecked="{Binding SelectedOutput, Converter={StaticResource EnumMatch}, ConverterParameter={x:Static core:OutputKind.Off}}" />
                     </WrapPanel>
+                    <TextBlock Opacity="0.7" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Visibility="{Binding OutputLocked, Converter={StaticResource BoolToVis}}"
+                               Text="Profil Mati dipakai untuk semua aplikasi yang tidak punya profil, jadi keluarannya dikunci. Untuk game, pilih profil game-nya (mis. Palworld); profil itu aktif otomatis saat jendela game-nya aktif." />
                     <TextBlock Text="Stik X/D butuh driver ViGEmBus." Opacity="0.7" Margin="0,4,0,0"
                                Visibility="{Binding ViGEmMissing, Converter={StaticResource BoolToVis}}" />
 

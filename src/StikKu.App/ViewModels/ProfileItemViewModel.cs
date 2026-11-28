@@ -18,7 +18,7 @@ public sealed partial class ProfileItemViewModel(Profile profile) : ObservableOb
     /// <summary>● = sedang aktif, ⓒ = profil cadangan.</summary>
     public string Display => $"{(IsActive ? "● " : "")}{Name}{(IsFallback ? "  ⓒ" : "")}";
 
-    public string ActiveText => IsActive ? "● sedang aktif" : "";
+    public string ActiveText => IsActive ? "● profil ini sedang dipakai untuk aplikasi yang aktif" : "";
 
     public string AppsText => Profile.Apps.Count > 0 ? string.Join(", ", Profile.Apps) : "(belum ada aplikasi)";
 

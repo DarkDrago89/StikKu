@@ -21,7 +21,16 @@ public sealed class StikKuController : IDisposable
         var load = store.LoadAll();
         foreach (var error in load.Errors)
             Log.Warn($"Profil dilewati: {error}");
-        _profiles = load.Profiles.ToList();
+        _profiles = load.Profiles.Select(p =>
+        {
+            var normalized = ProfileEdits.Normalize(p);
+            if (!ReferenceEquals(normalized, p))
+            {
+                store.Save(normalized);
+                Log.Info($"Profil '{p.Name}' dikembalikan ke keluaran Mati.");
+            }
+            return normalized;
+        }).ToList();
         _settings = store.LoadSettings();
         _loop = new InputLoop(_pads, new SendInputInjector());
     }
