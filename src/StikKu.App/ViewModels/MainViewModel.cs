@@ -196,6 +196,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ShowHidHideGuide() => new HidHideGuideWindow { Owner = Owner }.ShowDialog();
 
+    // ---------- Kenali Stik ----------
+
+    private UnmappedJoystick? _unmapped;
+
+    [ObservableProperty]
+    public partial string UnmappedText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool HasUnmapped { get; set; }
+
+    [RelayCommand]
+    private void Recognize()
+    {
+        if (_unmapped is { } joystick)
+            new RecognizeWizardWindow(_controller, joystick) { Owner = Owner }.ShowDialog();
+    }
+
+    private void UpdateUnmapped(IReadOnlyList<UnmappedJoystick> unmapped)
+    {
+        _unmapped = unmapped.FirstOrDefault();
+        HasUnmapped = _unmapped is not null;
+        UnmappedText = _unmapped is { } j ? $"Stik belum dikenali: {j.Name}" : "";
+    }
+
     private void UpdateBanners(SessionStatus status)
     {
         var active = _controller.Profiles.FirstOrDefault(p =>
@@ -415,6 +439,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SessionText = StatusText.Describe(snapshot.Status);
         UpdatePadChoices(snapshot.Pads);
         UpdateBanners(snapshot.Status);
+        UpdateUnmapped(snapshot.Unmapped);
 
         if (--_driverCheckCountdown <= 0)
         {

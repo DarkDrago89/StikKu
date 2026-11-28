@@ -1,3 +1,4 @@
+using System.IO;
 using StikKu.App.Platform;
 using StikKu.Core.Profiles;
 
@@ -157,6 +158,22 @@ public sealed class StikKuController : IDisposable
         Log.Info($"Profil cadangan: {name}");
         ProfilesChanged?.Invoke();
         Reselect(force: false);
+    }
+
+    /// <summary>Wizard Kenali Stik: minta loop menyertakan data mentah joystick ini di snapshot (null = berhenti).</summary>
+    public void SetRawCapture(uint? instanceId) => _loop.Post((_, source) => source.RawCaptureId = instanceId);
+
+    /// <summary>Simpan mapping hasil Kenali Stik ke mappings.txt dan langsung pakai.</summary>
+    public void AddGamepadMapping(string mapping)
+    {
+        Directory.CreateDirectory(AppPaths.Root);
+        File.AppendAllText(AppPaths.MappingsFile, mapping + Environment.NewLine);
+        _loop.Post((_, source) =>
+        {
+            if (!source.AddMapping(mapping))
+                Log.Warn($"Mapping ditolak SDL: {mapping}");
+        });
+        Log.Info($"Mapping stik ditambahkan: {mapping}");
     }
 
     /// <summary>Cek ulang ViGEmBus (mis. setelah dipasang) lalu terapkan ulang profil aktif.</summary>

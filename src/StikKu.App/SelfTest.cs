@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using SDL;
 using StikKu.App.Platform;
 using StikKu.Core.Input;
+using StikKu.Core.Mapping;
 using StikKu.Core.Output;
 using StikKu.Core.Profiles;
 using StikKu.Core.Runtime;
@@ -161,6 +162,48 @@ public static class SelfTest
                 : Result.Ok();
         });
 
+        report.Check("recognize-unmapped", () =>
+        {
+            if (!sdlReady)
+                return Result.Skip("SDL tidak siap");
+            // Flight stick tanpa mapping: SDL tidak menganggapnya gamepad, seperti stik generik yang belum dikenal.
+            var joy = AttachVirtual((ushort)SDL_JoystickType.SDL_JOYSTICK_TYPE_FLIGHT_STICK, 0x1234, 0x5678, 4, 2, 0, 0,
+                "StikKu SelfTest Joystick\0"u8);
+            if (joy == 0)
+                return Result.Fail($"joystick virtual gagal dibuat: {SDL3.SDL_GetError()}");
+            try
+            {
+                if (!PumpUntil(source, () => source.Unmapped.Any(u => u.Name == "StikKu SelfTest Joystick")))
+                    return Result.Fail("joystick tanpa mapping tidak masuk daftar 'belum dikenali'");
+                var unmapped = source.Unmapped.First(u => u.Name == "StikKu SelfTest Joystick");
+                var baseline = source.ReadRaw(unmapped.InstanceId)!;
+
+                SetTestButton(joy, 2, true);
+                PumpUntil(source, () => source.ReadRaw(unmapped.InstanceId)?.Buttons[2] == true);
+                var element = SdlMappingBuilder.Detect(MappingSlot.A, baseline, source.ReadRaw(unmapped.InstanceId)!);
+                if (element != new RawButton(2))
+                    return Result.Fail($"tombol terdeteksi salah: {element}");
+
+                var mapping = SdlMappingBuilder.Build(unmapped.Guid, unmapped.Name,
+                    new Dictionary<MappingSlot, RawElement> { [MappingSlot.A] = element });
+                if (!source.AddMapping(mapping))
+                    return Result.Fail($"mapping ditolak SDL: {SDL3.SDL_GetError()}");
+                if (!PumpUntil(source, () => source.Pads.Any(p => p.InstanceId == unmapped.InstanceId)))
+                    return Result.Fail("setelah mapping ditambahkan, joystick tidak menjadi gamepad");
+
+                source.SelectPad(unmapped.InstanceId);
+                PumpUntil(source, () => source.ReadActive().IsDown(Source.South));
+                return source.ReadActive().IsDown(Source.South)
+                    ? Result.Ok("tombol 2 terekam sebagai A")
+                    : Result.Fail("gamepad baru tidak membaca tombol A");
+            }
+            finally
+            {
+                source.SelectPad(null);
+                DetachTestPad(joy);
+            }
+        });
+
         if (testJoystick != 0)
             DetachTestPad(testJoystick);
 
@@ -187,21 +230,26 @@ public static class SelfTest
 
     // ---------- Stik virtual SDL sebagai pengganti stik fisik ----------
 
-    private static unsafe nint AttachTestPad()
+    private static nint AttachTestPad() =>
+        AttachVirtual((ushort)SDL_JoystickType.SDL_JOYSTICK_TYPE_GAMEPAD, TestVendor, TestProduct, 15, 6, 0x7FFF, 0x3F,
+            "StikKu SelfTest Pad\0"u8);
+
+    private static unsafe nint AttachVirtual(
+        ushort type, ushort vendor, ushort product, ushort nbuttons, ushort naxes, uint buttonMask, uint axisMask,
+        ReadOnlySpan<byte> name)
     {
-        var name = "StikKu SelfTest Pad\0"u8;
         fixed (byte* namePtr = name)
         {
             var desc = new SDL_VirtualJoystickDesc
             {
                 version = (uint)sizeof(SDL_VirtualJoystickDesc),
-                type = (ushort)SDL_JoystickType.SDL_JOYSTICK_TYPE_GAMEPAD,
-                vendor_id = TestVendor,
-                product_id = TestProduct,
-                naxes = 6,
-                nbuttons = 15,
-                axis_mask = 0x3F,
-                button_mask = 0x7FFF,
+                type = type,
+                vendor_id = vendor,
+                product_id = product,
+                naxes = naxes,
+                nbuttons = nbuttons,
+                axis_mask = axisMask,
+                button_mask = buttonMask,
                 name = namePtr,
             };
             var id = SDL3.SDL_AttachVirtualJoystick(&desc);

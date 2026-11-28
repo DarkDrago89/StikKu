@@ -49,6 +49,11 @@
                     <CheckBox Content="Jalankan saat Windows mulai" IsChecked="{Binding StartWithWindows}" VerticalAlignment="Center" />
                 </WrapPanel>
                 <TextBlock Text="{Binding SessionText}" Margin="0,6,0,0" FontStyle="Italic" />
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
+                            Visibility="{Binding HasUnmapped, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding UnmappedText}" VerticalAlignment="Center" />
+                    <Button Content="Kenali stik" Command="{Binding RecognizeCommand}" Padding="8,0" Margin="8,0,0,0" />
+                </StackPanel>
             </StackPanel>
         </Border>
 

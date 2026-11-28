@@ -142,5 +142,7 @@ public sealed class InputLoop : IDisposable
     }
 
     private void Publish(GamepadState input, OutputFrame output) =>
-        Volatile.Write(ref _snapshot, new LoopSnapshot(_source.Pads, _source.ActivePad, input, output, _session.Status));
+        Volatile.Write(ref _snapshot, new LoopSnapshot(
+            _source.Pads, _source.ActivePad, input, output, _session.Status,
+            _source.Unmapped, _source.RawCaptureId is { } id ? _source.ReadRaw(id) : null));
 }

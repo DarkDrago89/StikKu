@@ -2,6 +2,7 @@ using System.IO;
 using System.Numerics;
 using SDL;
 using StikKu.Core.Input;
+using StikKu.Core.Mapping;
 using StikKu.Core.Profiles;
 using static SDL.SDL3;
 
@@ -9,6 +10,9 @@ namespace StikKu.App.Platform;
 
 /// <summary>Stik fisik yang terlihat oleh StikKu.</summary>
 public sealed record PadInfo(uint InstanceId, string Name, PadKind Kind, ushort VendorId, ushort ProductId);
+
+/// <summary>Joystick yang tersambung tetapi belum punya mapping gamepad di SDL (bahan wizard Kenali Stik).</summary>
+public sealed record UnmappedJoystick(uint InstanceId, string Name, string Guid);
 
 /// <summary>
 /// Membaca stik fisik lewat SDL3 dalam layout terpadu ala Xbox, apa pun modenya (D/X/Switch Pro).
@@ -20,6 +24,12 @@ public sealed unsafe class SdlGamepadSource : IDisposable
     private const float ActivityThreshold = 0.5f;
 
     private readonly Dictionary<uint, Device> _devices = [];
+    private readonly Dictionary<uint, Joystick> _unmapped = [];
+
+    public IReadOnlyList<UnmappedJoystick> Unmapped => _unmapped.Values.Select(j => j.Info).ToList();
+
+    /// <summary>Joystick yang sedang direkam wizard; snapshot loop menyertakan data mentahnya.</summary>
+    public uint? RawCaptureId { get; set; }
     private uint? _activeId;
     private uint? _selectedId;
     private Expectation? _expectOwn;
@@ -59,10 +69,18 @@ public sealed unsafe class SdlGamepadSource : IDisposable
             switch ((SDL_EventType)e.type)
             {
                 case SDL_EventType.SDL_EVENT_GAMEPAD_ADDED:
+                    // Joystick yang baru diberi mapping juga datang lewat sini.
+                    CloseUnmapped(e.gdevice.which);
                     OnAdded(e.gdevice.which);
                     break;
                 case SDL_EventType.SDL_EVENT_GAMEPAD_REMOVED:
                     OnRemoved(e.gdevice.which);
+                    break;
+                case SDL_EventType.SDL_EVENT_JOYSTICK_ADDED:
+                    OnJoystickAdded(e.jdevice.which);
+                    break;
+                case SDL_EventType.SDL_EVENT_JOYSTICK_REMOVED:
+                    CloseUnmapped(e.jdevice.which);
                     break;
             }
         }
@@ -106,11 +124,35 @@ public sealed unsafe class SdlGamepadSource : IDisposable
         }
     }
 
+    /// <summary>Potret mentah joystick yang belum dikenali, atau null bila tidak ada.</summary>
+    public RawJoystickState? ReadRaw(uint instanceId)
+    {
+        if (!_unmapped.TryGetValue(instanceId, out var j))
+            return null;
+        var h = j.Handle;
+        var buttons = new bool[Math.Max(0, SDL_GetNumJoystickButtons(h))];
+        for (int i = 0; i < buttons.Length; i++)
+            buttons[i] = SDL_GetJoystickButton(h, i);
+        var axes = new short[Math.Max(0, SDL_GetNumJoystickAxes(h))];
+        for (int i = 0; i < axes.Length; i++)
+            axes[i] = SDL_GetJoystickAxis(h, i);
+        var hats = new byte[Math.Max(0, SDL_GetNumJoystickHats(h))];
+        for (int i = 0; i < hats.Length; i++)
+            hats[i] = SDL_GetJoystickHat(h, i);
+        return new RawJoystickState(buttons, axes, hats);
+    }
+
+    /// <summary>Tambahkan string mapping SDL (hasil Kenali Stik). True bila diterima.</summary>
+    public bool AddMapping(string mapping) => SDL_AddGamepadMapping(mapping) >= 0;
+
     public void Dispose()
     {
         foreach (var d in _devices.Values)
             SDL_CloseGamepad(d.Handle);
         _devices.Clear();
+        foreach (var j in _unmapped.Values)
+            SDL_CloseJoystick(j.Handle);
+        _unmapped.Clear();
         if (_initialized)
         {
             SDL_Quit();
@@ -143,6 +185,31 @@ public sealed unsafe class SdlGamepadSource : IDisposable
         bool own = TryClaimOwn(device);
         if (!own)
             Log.Info($"Stik terhubung: {info.Name} ({info.VendorId:X4}:{info.ProductId:X4}, {kind})");
+    }
+
+    private void OnJoystickAdded(SDL_JoystickID which)
+    {
+        if (SDL_IsGamepad(which))
+            return; // sudah dikenali; ditangani lewat SDL_EVENT_GAMEPAD_ADDED
+        var handle = SDL_OpenJoystick(which);
+        if (handle == null)
+            return;
+
+        var guid = SDL_GetJoystickGUID(handle);
+        byte* buffer = stackalloc byte[33];
+        SDL_GUIDToString(guid, buffer, 33);
+        var info = new UnmappedJoystick(
+            (uint)which,
+            SDL_GetJoystickName(handle) ?? "Stik tanpa nama",
+            System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)buffer) ?? "");
+        _unmapped[info.InstanceId] = new Joystick(handle, info);
+        Log.Info($"Stik belum dikenali: {info.Name} ({info.Guid})");
+    }
+
+    private void CloseUnmapped(SDL_JoystickID which)
+    {
+        if (_unmapped.Remove((uint)which, out var j))
+            SDL_CloseJoystick(j.Handle);
     }
 
     private void OnRemoved(SDL_JoystickID which)
@@ -246,4 +313,10 @@ public sealed unsafe class SdlGamepadSource : IDisposable
     }
 
     private readonly record struct Expectation(OutputKind Kind, long Deadline);
+
+    private sealed class Joystick(SDL_Joystick* handle, UnmappedJoystick info)
+    {
+        public SDL_Joystick* Handle { get; } = handle;
+        public UnmappedJoystick Info { get; } = info;
+    }
 }
