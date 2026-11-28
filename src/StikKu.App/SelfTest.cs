@@ -1,22 +1,32 @@
 using System.IO;
 using System.Runtime.InteropServices;
+using SDL;
 using StikKu.App.Platform;
+using StikKu.Core.Input;
+using StikKu.Core.Output;
+using StikKu.Core.Profiles;
+using StikKu.Core.Runtime;
+using static StikKu.App.Platform.NativeMethods;
 
 namespace StikKu.App;
 
 /// <summary>
 /// `StikKu.exe --selftest`: memeriksa bagian yang hanya bisa diuji di Windows sungguhan,
-/// tanpa stik fisik. Hasilnya ditulis ke logs\selftest.txt; exit code 0 bila tidak ada FAIL.
+/// tanpa stik fisik. Stik fisik digantikan stik virtual buatan SDL (VID 2563, seperti stik ShanWan).
+/// Hasilnya ditulis ke logs\selftest.txt; exit code 0 bila tidak ada FAIL.
 /// </summary>
 public static class SelfTest
 {
+    private const ushort TestVendor = 0x2563;
+    private const ushort TestProduct = 0x0575;
+
     public static int Run()
     {
         var report = new SelfTestReport();
 
         report.Check("input-struct-size", () =>
         {
-            var size = Marshal.SizeOf<NativeMethods.INPUT>();
+            var size = Marshal.SizeOf<INPUT>();
             return size == 40 ? Result.Ok("40 byte") : Result.Fail($"{size} byte, seharusnya 40");
         });
 
@@ -25,9 +35,158 @@ public static class SelfTest
             ? Result.Ok("driver terpasang")
             : Result.Skip("ViGEmBus belum terpasang"));
 
+        using var source = new SdlGamepadSource();
+        bool sdlReady = false;
+        report.Check("sdl-init", () =>
+        {
+            sdlReady = source.Init();
+            return sdlReady ? Result.Ok("SDL3 siap") : Result.Fail(SDL3.SDL_GetError() ?? "SDL_Init gagal");
+        });
+
+        nint testJoystick = 0;
+        report.Check("sdl-virtual-pad", () =>
+        {
+            if (!sdlReady)
+                return Result.Skip("SDL tidak siap");
+            testJoystick = AttachTestPad();
+            if (testJoystick == 0)
+                return Result.Fail($"stik virtual SDL gagal dibuat: {SDL3.SDL_GetError()}");
+
+            SetTestButton(testJoystick, (int)Source.South, true);
+            SetTestAxis(testJoystick, 1, short.MinValue); // analog kiri didorong ke atas (SDL: negatif = atas)
+
+            bool ready = PumpUntil(source, () =>
+                source.ActivePad?.VendorId == TestVendor && source.ReadActive().IsDown(Source.South));
+            if (!ready)
+                return Result.Fail("stik virtual tidak terbaca sebagai stik aktif");
+            if (source.ActivePad!.Kind != PadKind.DirectInput)
+                return Result.Fail($"jenis stik {source.ActivePad.Kind}, seharusnya DirectInput");
+            var y = source.ReadActive().LeftStick.Y;
+            if (y < 0.9f)
+                return Result.Fail($"sumbu Y tidak dibalik ke konvensi Core: {y}");
+            return Result.Ok(source.ActivePad.Name);
+        });
+
+        MapperSession? session = null;
+        HashSet<uint> xboxPadsBefore = [];
+        report.Check("x360-end-to-end", () =>
+        {
+            if (testJoystick == 0)
+                return Result.Skip("stik virtual SDL tidak ada");
+            if (!factory.IsAvailable)
+                return Result.Skip("ViGEmBus belum terpasang");
+
+            xboxPadsBefore = source.Pads.Where(IsXbox360Id).Select(p => p.InstanceId).ToHashSet();
+            session = new MapperSession(factory, new NullInjector());
+            session.SetPhysicalPad(PadKind.DirectInput);
+            session.SetProfile(DefaultProfiles.Palworld(), Environment.ProcessId);
+            var pad = session.PluggedPad;
+            if (pad is null)
+                return Result.Fail("stik X virtual tidak tercolok");
+            source.ExpectOwnVirtual(pad.Kind, pad.XInputSlot);
+
+            int? seenSlot = null;
+            bool pressed = PumpUntil(source, () =>
+            {
+                session.Tick(source.ReadActive(), 0.001f);
+                if (pad.XInputSlot is not { } slot)
+                    return false;
+                seenSlot = slot;
+                return XInputGetState((uint)slot, out var st) == 0 && (st.Gamepad.wButtons & XINPUT_GAMEPAD_A) != 0;
+            });
+            return pressed
+                ? Result.Ok($"XInput slot {seenSlot} melihat tombol A")
+                : Result.Fail("XInput tidak melihat tombol A dari stik virtual");
+        });
+
+        report.Check("own-virtual-ignored", () =>
+        {
+            if (session is null)
+                return Result.Skip("butuh x360-end-to-end");
+            PumpUntil(source, () => false, timeoutMs: 1000);
+            if (source.ActivePad?.VendorId != TestVendor)
+                return Result.Fail($"stik aktif berpindah ke {source.ActivePad?.Name ?? "(tidak ada)"}");
+            if (source.Pads.Any(p => IsXbox360Id(p) && !xboxPadsBefore.Contains(p.InstanceId)))
+                return Result.Fail("stik virtual StikKu masuk ke daftar stik fisik");
+            return Result.Ok();
+        });
+
+        session?.Shutdown();
+        if (testJoystick != 0)
+            DetachTestPad(testJoystick);
+
         report.Save(AppPaths.SelfTestReport);
         return report.HasFailures ? 1 : 0;
     }
+
+    private static bool IsXbox360Id(PadInfo p) => p.VendorId == 0x045E && p.ProductId == 0x028E;
+
+    /// <summary>Pump SDL berulang sampai kondisi terpenuhi atau waktu habis.</summary>
+    private static bool PumpUntil(SdlGamepadSource source, Func<bool> condition, int timeoutMs = 1500)
+    {
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (Environment.TickCount64 < deadline)
+        {
+            source.Pump();
+            if (condition())
+                return true;
+            SDL3.SDL_DelayPrecise(5_000_000);
+        }
+        return false;
+    }
+
+    // ---------- Stik virtual SDL sebagai pengganti stik fisik ----------
+
+    private static unsafe nint AttachTestPad()
+    {
+        var name = "StikKu SelfTest Pad\0"u8;
+        fixed (byte* namePtr = name)
+        {
+            var desc = new SDL_VirtualJoystickDesc
+            {
+                version = (uint)sizeof(SDL_VirtualJoystickDesc),
+                type = (ushort)SDL_JoystickType.SDL_JOYSTICK_TYPE_GAMEPAD,
+                vendor_id = TestVendor,
+                product_id = TestProduct,
+                naxes = 6,
+                nbuttons = 15,
+                axis_mask = 0x3F,
+                button_mask = 0x7FFF,
+                name = namePtr,
+            };
+            var id = SDL3.SDL_AttachVirtualJoystick(&desc);
+            if (id == 0)
+                return 0;
+            return (nint)SDL3.SDL_OpenJoystick(id);
+        }
+    }
+
+    private static unsafe void SetTestButton(nint joystick, int button, bool down) =>
+        SDL3.SDL_SetJoystickVirtualButton((SDL_Joystick*)joystick, button, down);
+
+    private static unsafe void SetTestAxis(nint joystick, int axis, short value) =>
+        SDL3.SDL_SetJoystickVirtualAxis((SDL_Joystick*)joystick, axis, value);
+
+    private static unsafe void DetachTestPad(nint joystick)
+    {
+        var j = (SDL_Joystick*)joystick;
+        var id = SDL3.SDL_GetJoystickID(j);
+        SDL3.SDL_CloseJoystick(j);
+        SDL3.SDL_DetachVirtualJoystick(id);
+    }
+
+    /// <summary>Injector yang tidak melakukan apa-apa: self-test tidak boleh mengetik/menggerakkan mouse.</summary>
+    private sealed class NullInjector : IInputInjector
+    {
+        public void KeyDown(Key key) { }
+        public void KeyUp(Key key) { }
+        public void MouseButtonDown(MouseButton button) { }
+        public void MouseButtonUp(MouseButton button) { }
+        public void MouseMove(int dx, int dy) { }
+        public void Wheel(int vertical, int horizontal) { }
+    }
+
+    // ---------- Laporan ----------
 
     internal enum Outcome { Ok, Fail, Skip }
 

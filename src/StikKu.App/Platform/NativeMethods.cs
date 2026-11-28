@@ -75,4 +75,30 @@ internal static class NativeMethods
 
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    // ---------- XInput (dipakai self-test untuk membaca stik virtual) ----------
+    internal const ushort XINPUT_GAMEPAD_A = 0x1000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct XINPUT_GAMEPAD
+    {
+        public ushort wButtons;
+        public byte bLeftTrigger;
+        public byte bRightTrigger;
+        public short sThumbLX;
+        public short sThumbLY;
+        public short sThumbRX;
+        public short sThumbRY;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct XINPUT_STATE
+    {
+        public uint dwPacketNumber;
+        public XINPUT_GAMEPAD Gamepad;
+    }
+
+    /// <summary>0 = berhasil; selain itu slot kosong atau error.</summary>
+    [DllImport("xinput1_4.dll")]
+    internal static extern uint XInputGetState(uint dwUserIndex, out XINPUT_STATE pState);
 }
