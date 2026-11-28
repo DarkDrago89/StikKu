@@ -10,8 +10,14 @@ namespace StikKu.Core.Mapping;
 /// </summary>
 public sealed class Mapper
 {
+    /// <summary>Batas dt per tick: setelah loop tersendat (sleep/resume), mouse tidak boleh meloncat.</summary>
+    private const float MaxDt = 0.05f;
+
     private readonly CompiledProfile _profile;
     private readonly bool _padOutput;
+
+    // Sisa pecahan piksel/scroll dibawa ke tick berikutnya supaya gerakan pelan tetap terjadi.
+    private float _mouseAccX, _mouseAccY, _wheelAccV, _wheelAccH;
 
     public Mapper(CompiledProfile profile)
     {
@@ -24,6 +30,8 @@ public sealed class Mapper
         if (_profile.Profile.Output == OutputKind.Off)
             return OutputFrame.Empty;
 
+        float dt = Math.Clamp(dtSeconds, 0f, MaxDt);
+        float moveX = 0f, moveY = 0f, wheelV = 0f, wheelH = 0f;
         var sticks = _profile.Profile.Sticks;
         var left = StickMath.Process(state.LeftStick, sticks.Left);
         var right = StickMath.Process(state.RightStick, sticks.Right);
@@ -64,20 +72,50 @@ public sealed class Mapper
 
                 case SourceKind.Stick:
                     var vector = b.From == Source.LeftStick ? left : right;
-                    if (b.To is PadStickTarget ps)
+                    switch (b.To)
                     {
-                        // Beberapa sumber ke satu analog virtual: yang simpangannya terbesar menang.
-                        ref var target = ref (ps.Stick == PadStick.Left ? ref padLs : ref padRs);
-                        if (vector.LengthSquared() > target.LengthSquared())
-                            target = vector;
+                        case PadStickTarget ps:
+                            // Beberapa sumber ke satu analog virtual: yang simpangannya terbesar menang.
+                            ref var target = ref (ps.Stick == PadStick.Left ? ref padLs : ref padRs);
+                            if (vector.LengthSquared() > target.LengthSquared())
+                                target = vector;
+                            break;
+                        case StickKeysTarget sk:
+                            var dirs = StickDirections.From(vector, sk.Threshold, sk.Diagonals);
+                            if (dirs.Up) keys.UnionWith(b.DirectionKeys[0]);
+                            if (dirs.Down) keys.UnionWith(b.DirectionKeys[1]);
+                            if (dirs.Left) keys.UnionWith(b.DirectionKeys[2]);
+                            if (dirs.Right) keys.UnionWith(b.DirectionKeys[3]);
+                            break;
+                        case MouseMoveTarget mm:
+                            // Layar: Y ke bawah; Core: Y ke atas.
+                            moveX += vector.X * mm.Speed * dt;
+                            moveY -= vector.Y * mm.Speed * dt;
+                            break;
+                        case ScrollTarget st:
+                            // 120 = satu notch roda mouse (WHEEL_DELTA).
+                            wheelV += vector.Y * st.Speed * 120f * dt;
+                            wheelH += vector.X * st.Speed * 120f * dt;
+                            break;
                     }
-                    // StickKeys, MouseMove, dan Scroll diproses mulai Task 11.
                     break;
             }
         }
 
         PadState? pad = _padOutput ? new PadState(padButtons, padLs, padRs, padLt, padRt) : null;
-        return new OutputFrame(pad, keys, mouseButtons, 0, 0, 0, 0);
+        return new OutputFrame(
+            pad, keys, mouseButtons,
+            TakeWhole(ref _mouseAccX, moveX), TakeWhole(ref _mouseAccY, moveY),
+            TakeWhole(ref _wheelAccV, wheelV), TakeWhole(ref _wheelAccH, wheelH));
+    }
+
+    // Tambahkan ke akumulator, kirim bagian bulatnya (dipotong ke arah nol), simpan sisanya.
+    private static int TakeWhole(ref float accumulator, float amount)
+    {
+        accumulator += amount;
+        int whole = (int)accumulator;
+        accumulator -= whole;
+        return whole;
     }
 
     // Tombol aktif saat ditekan; trigger aktif saat nilainya mencapai ambang.

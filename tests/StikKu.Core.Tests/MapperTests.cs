@@ -71,6 +71,38 @@ public class MapperTests
         Assert.Single(CompiledProfile.Compile(KM(new Binding(Source.South, new KeyTarget("Ctrl+Foo")))).Warnings);
 
     [Fact]
+    public void StickKeys_HoldsWAndD() =>
+        Assert.True(M(KM(new Binding(Source.LeftStick, new StickKeysTarget("W", "S", "A", "D"))))
+            .Tick(GamepadState.Neutral with { LeftStick = new(0.8f, 0.8f) }, 0.001f)
+            .HeldKeys.ToHashSet().SetEquals([K("W"), K("D")]));
+
+    [Fact]
+    public void MouseMove_RightAndUp()
+    {
+        var m = M(KM(new Binding(Source.RightStick, new MouseMoveTarget(1280f))));
+        Assert.Equal(10, m.Tick(GamepadState.Neutral with { RightStick = new(1f, 0f) }, 1f / 128).MouseDx);
+        Assert.Equal(-10, m.Tick(GamepadState.Neutral with { RightStick = new(0f, 1f) }, 1f / 128).MouseDy);
+    }
+
+    [Fact]
+    public void MouseMove_AccumulatesSubPixel()
+    {
+        var m = M(KM(new Binding(Source.RightStick, new MouseMoveTarget(64f))));
+        Assert.Equal(new[] { 0, 0, 0, 1 },
+            Enumerable.Range(0, 4).Select(_ => m.Tick(GamepadState.Neutral with { RightStick = new(1f, 0f) }, 1f / 256).MouseDx));
+    }
+
+    [Fact]
+    public void Scroll_OneNotch() =>
+        Assert.Equal(120, M(KM(new Binding(Source.RightStick, new ScrollTarget(20f))))
+            .Tick(GamepadState.Neutral with { RightStick = new(0f, 1f) }, 0.05f).WheelV);
+
+    [Fact]
+    public void Tick_ClampsLargeDt() =>
+        Assert.Equal(64, M(KM(new Binding(Source.RightStick, new MouseMoveTarget(1280f))))
+            .Tick(GamepadState.Neutral with { RightStick = new(1f, 0f) }, 5f).MouseDx);
+
+    [Fact]
     public void OffProfile_ReturnsEmpty() =>
         Assert.Same(OutputFrame.Empty, M(DefaultProfiles.Off()).Tick(Press(Source.South), 0.001f));
 }

@@ -30,6 +30,22 @@ public static class SelfTest
             return size == 40 ? Result.Ok("40 byte") : Result.Fail($"{size} byte, seharusnya 40");
         });
 
+        report.Check("mouse-injection", () =>
+        {
+            // Geser kursor 20 px (menjauhi tepi layar) lalu kembalikan.
+            var injector = new SendInputInjector();
+            GetCursorPos(out var before);
+            int step = before.X < 100 ? 20 : -20;
+            injector.MouseMove(step, 0);
+            Thread.Sleep(50);
+            GetCursorPos(out var after);
+            injector.MouseMove(-step, 0);
+            bool moved = step > 0 ? after.X > before.X : after.X < before.X;
+            return moved
+                ? Result.Ok($"kursor bergeser {after.X - before.X} px")
+                : Result.Fail($"kursor tidak bergeser ({before.X} → {after.X})");
+        });
+
         using var factory = new ViGEmPadFactory();
         report.Check("vigembus", () => factory.IsAvailable
             ? Result.Ok("driver terpasang")
