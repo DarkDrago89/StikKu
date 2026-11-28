@@ -13,4 +13,14 @@ public static class TestUtil
     /// <summary>Key dari namanya; melempar exception kalau namanya salah ketik.</summary>
     public static Key K(string name) =>
         KeyNames.TryParse(name, out var k) ? k : throw new ArgumentException($"Key tidak dikenal: {name}", nameof(name));
+
+    /// <summary>Status stik dengan tombol-tombol tertentu ditekan, analog diam.</summary>
+    public static GamepadState Press(params Source[] buttons) =>
+        GamepadState.Neutral with { Buttons = (ushort)buttons.Aggregate(0, (acc, b) => acc | GamepadState.Bit(b)) };
+
+    /// <summary>Profil Keyboard + Mouse bernama "T" dengan binding tertentu saja.</summary>
+    public static Profile KM(params Binding[] bindings) =>
+        DefaultProfiles.NewProfile("T", OutputKind.KeyboardMouse) with { Bindings = bindings };
+
+    public static Mapper M(Profile p) => new(CompiledProfile.Compile(p));
 }
